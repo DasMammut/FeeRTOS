@@ -1,62 +1,66 @@
-FeeRTOS - Technical Reference
+# FeeRTOS
 
-FeeRTOS ist ein minimalistischer, präemptiver Echtzeit-Kernel, der für deterministische Performance auf ressourcenbeschränkten Mikrocontrollern (Fokus: AVR/ARM) entwickelt wurde. Die Architektur folgt einem strikten Layer-Modell zur Trennung von Kernel-Logik und Hardware-Abstraktion (Port-Layer).
-1. System-Kern & Task-Management
+**Embedded real-time kernel for ATmega4809 in C and AVR assembly**
 
-Das Herzstück des Kernels verwaltet den CPU-Kontext und das Scheduling.
+FeeRTOS is a personal embedded kernel that manages task scheduling, context switching, synchronization, software timers and dynamic allocation. The ATmega4809 port connects the kernel to the timer interrupt and implements register and stack switching in AVR assembly. Both heap variants compile and link for the target.
 
-    Präemptives Scheduling: Unterstützt Round-Robin bei gleicher Priorität sowie sofortiges Preemption bei höherpriorisierten Tasks.
+## Technical reference
 
-    Task-Management: Funktionen zum Erstellen (Create), Löschen (Delete), Suspendieren und Resumieren von Tasks.
+[**FeeRTOS – Kernel Architecture and Technical Reference Manual (PDF)**](docs/FeeRTOS-Technical-Reference.pdf) · 38 A4 pages · Revision 1.0
 
-    Idle-Task: Ein automatisch generierter Task mit niedrigster Priorität, der das System in den Schlafmodus versetzt, wenn keine Arbeit ansteht.
+The 15-chapter manual covers context switching, scheduling, synchronization, both allocators, integration and verification. It includes 13 TikZ diagrams and a linked reference for all 42 public functions and two critical-section macros. [LaTeX source](docs/document.tex) · [Build guide and source evidence](docs/README.md)
 
-    Context Switching: Hardware-optimiertes Sichern und Wiederherstellen der CPU-Register über einen dedizierten Port-Layer.
+## Architecture
 
-2. Synchronisation & Inter-Process Communication (IPC)
+![Kernel architecture showing application calls into synchronization, the scheduler and software timers, with heap storage and the ATmega4809 interrupt-driven context port below.](docs/architecture-overview.png)
 
-FeeRTOS bietet eine breite Palette an Mechanismen zur Thread-Sicherheit und Kommunikation.
-Mutexe & Semaphoren
+| Area | Implementation |
+| --- | --- |
+| Scheduling | Priority-based selection with round-robin among eligible equal-priority tasks, task creation and deletion, suspension, resumption and delays |
+| AVR port | TCA0 overflow interrupt, task stacks and AVR assembly context save and restore |
+| Synchronization | Counting semaphores, recursive mutexes with direct priority inheritance, and event groups |
+| Timers and IPC | Software timers and a callback task, plus queue, ring-buffer and mailbox APIs with documented constraints |
+| Memory | Two selectable dynamic allocation implementations in the C kernel |
 
-    Mutexe: Binäre Sperren für den exklusiven Ressourcenzugriff. Implementiert Priority Inheritance, um das Problem der Prioritätsinversion zu lösen.
+## Build and use
 
-    Rekursive Mutexe: Ermöglicht einem Besitzer, den Mutex mehrfach zu sperren (Reentrancy).
+Use AVR-GCC with ATmega4809 device support, AVR-LibC and AVR binutils. The manual verified this diagnostic build with AVR-GCC 7.3.0 and the default Heap 1 selection. A separate temporary configuration selected Heap 2. Run from the repository root in Bash.
 
-    Zählende Semaphoren: Zur Verwaltung von Ressourcen-Pools oder zur Signalisierung von Ereignissen zwischen Tasks/ISRs.
+~~~sh
+port=Private/PortHW/atmega4809
+work=$(mktemp -d)
+avr-gcc -mmcu=atmega4809 -std=gnu11 -Os -Wall -Wextra \
+  -Wstrict-prototypes '-DF_CPU=(20000000UL/6)' \
+  -IPublic -IPrivate -I"$port" \
+  main.c Private/*.c "$port"/*.c "$port"/*.S -o "$work/probe.elf"
+avr-size -A "$work/probe.elf"
+avr-objdump -dr "$work/probe.elf"
+~~~
 
-Kommunikation
+The checked-in [GPIO demonstration](main.c) shows task creation, delays and event-group signaling. An application initializes the kernel before creating objects and tasks, then starts the scheduler. The manual describes the clock assumption, heap selection and toolchain constraints. Physical execution and flashing remain unverified.
 
-    Queues: Thread-sichere FIFO-Datenströme für den Austausch von Objekten zwischen Tasks.
+Rebuild the manual with `make -C docs pdf` using the [TeX prerequisites](docs/README.md#build).
 
-    Mailboxen: Spezialisierte 1-Element-Queues für effizientes Messaging und Status-Updates.
+| Location | Contents |
+| --- | --- |
+| [Public/](Public/) | API headers and [build-time configuration](Public/FeeRTOS_GLOBALS.h) |
+| [Private/](Private/) | Scheduler, synchronization, timers, IPC and allocators |
+| [ATmega4809 port](Private/PortHW/atmega4809/) | Timer setup, device integration and assembly context switching |
+| [docs/](docs/) | Technical reference, [examples](docs/data/examples.c) and [verification chapter](docs/chapters/14-verification.tex) |
 
-    Ringbuffer: Hochperformante, lock-freie (bei Single-Producer/Single-Consumer) oder gesperrte Puffer für Byte-Streams (z.B. UART-Handling).
+## Verification and limitations
 
-Event Groups
+Both heap configurations compiled and linked for ATmega4809. Disassembly confirmed the TCA0 interrupt vector, register save and restore sequences, scheduler call and `reti` paths. Bounded host checks exercised seven scheduler decisions and software timer expiry, reload and wrap behavior. Physical AVR execution, measured latency and worst-case timing remain unverified.
 
-    Event-Bits: Tasks können auf die Kombination mehrerer Bits (Flags) warten.
+The manual documents an AVR `r1` ABI gap at interrupt-to-C entry, early timer expiry across tick wrap, and ring-buffer capacity and lifetime issues affecting queues. The [limitations chapter](docs/chapters/15-limitations.tex) also records the `TickCount` multiple-definition dependency with `-fno-common`.
 
-    Logische Verknüpfungen: Unterstützt Wait_AND (alle Bits gesetzt) und Wait_OR (mindestens ein Bit gesetzt) Bedingungen.
+## Authorship and licensing
 
-3. Zeit- & Timer-Management
+Andreas Fanninger independently designed the operating system architecture and wrote the kernel, including its low-level C and AVR assembly. FeeRTOS and FreeRTOS are separate projects.
 
-    Software-Timer (SWTimer): Ermöglicht das Ausführen von Callbacks nach Ablauf einer definierten Zeitspanne (One-Shot oder Periodisch).
+The repository has no project-wide license file. The documentation fonts carry their own [SIL Open Font License](docs/framework/fonts/LICENSE.txt).
 
-    Task-Delay: Blockiert den aufrufenden Task für eine exakte Anzahl von System-Ticks, ohne CPU-Zyklen zu verschwenden.
+## Related projects
 
-4. Speicher- & Stack-Management
-
-Da embedded Systeme kritisch auf Speicherfehler reagieren, bietet FeeRTOS spezialisierte Manager:
-
-    Heap-Strategien:
-
-        Heap 1: Unterstützt Allokation und Deallokation mit einem Best-Fit-Algorithmus für dynamischere Anforderungen. (Header-Block groß)
-
-        Heap 2: Unterstützt Allokation und Deallokation mit einem Best-Fit-Algorithmus für dynamischere Anforderungen.
-
-    Stack-Management: Jeder Task erhält einen isolierten Stack-Bereich. Der Port-Layer initialisiert diesen so, dass er wie ein unterbrochener Interrupt-Kontext aussieht.
-
-## Documentation
-
-- [FeeRTOS Kernel Architecture and Technical Reference Manual (PDF)](docs/FeeRTOS-Technical-Reference.pdf)
-- [LaTeX source](docs/document.tex) and [documentation build instructions](docs/README.md)
+- [FPGA-RISC](https://github.com/DasMammut/FPGA-RISC) — Custom processor architecture and Verilog RTL implementation.
+- [FeeFS](https://github.com/DasMammut/FeeFS) — Relocatable byte-array filesystem architecture implemented in C.
