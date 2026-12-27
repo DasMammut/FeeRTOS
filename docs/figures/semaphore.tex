@@ -1,0 +1,11 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[risc state,text width=29mm] (tokens) at (-5,0) {Tokens available\\\(C>0\)};
+\node[risc state,text width=29mm] (none) at (0,0) {Empty\\\(C=0,\ Q=\emptyset\)};
+\node[risc state,text width=29mm] (wait) at (5,0) {Waiters queued\\\(C=0,\ Q\ne\emptyset\)};
+\draw[risc line] (tokens.10) -- node[above,risc label]{take last unit} (none.170);
+\draw[risc line] (none.190) -- node[below,risc label]{give} (tokens.350);
+\draw[risc line] (none.10) -- node[above,risc label]{take; append} (wait.170);
+\draw[risc line] (wait.190) -- node[below,risc label]{last give} (none.350);
+\node[risc label,text width=36mm,align=center] at (-5,-1.2) {Take decrements.\\Give saturates at maximum.};
+\node[risc label,text width=40mm,align=center] at (5,-1.2) {Take appends a waiter.\\Give wakes the FIFO head.};
+\end{tikzpicture}

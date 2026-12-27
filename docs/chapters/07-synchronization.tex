@@ -1,0 +1,34 @@
+\chapter{Synchronization and Inter-Task Coordination}
+\label{ch:sync}
+
+\section{Counting semaphores}
+
+A semaphore carries byte-sized \code{Count} and \code{MaxCount}. Creation accepts \(0\leq\mathrm{Count}\leq\mathrm{MaxCount}\) with maximum at least one. Take consumes one available unit, or adds the current TCB at the FIFO tail, raises its semaphore block bit and yields. Give removes the head waiter and clears that bit, leaving count unchanged. With no waiter it increments count up to the maximum. Giving at the maximum has no effect. Ownership is independent of task identity.
+
+\diagram{semaphore}{Semaphore state transitions. \(C\) is the token count and \(Q\) is the FIFO wait list.}{semaphore}
+
+Give clears one block flag and does not dispatch. A blocked take resumes past yield with no count recheck or status. Deletion clears all waiter links and flags, then frees the semaphore. A resumed task cannot distinguish deletion from token delivery. Take and give use constant wait-list work, and deletion visits every waiter before freeing the object. No timeout or try-take entry point exists.
+
+\section{Recursive mutex and handoff}
+
+A mutex adds an owner pointer and an eight-bit depth. First lock sets the current task as owner. Relock by the owner increments depth. The depth can wrap at 256 acquisitions, so the intended recursive invariant requires a nesting depth at most 255. A different task queues at the tail using the shared TCB link. Unlock by another task returns without effect. Final owner unlock either clears the owner or transfers ownership directly to the FIFO head at depth one.
+
+\diagram{mutex}{Recursive ownership and one-step inheritance. FIFO order governs ownership transfer.}{mutex}
+
+On contention, the waiter's effective priority raises the immediate owner's if greater. During handoff the previous owner resets to its base priority and the new owner inherits the maximum remaining waiter priority where higher. The branch that releases an uncontended final lock does not restore priority. There is no list of each task's owned mutexes, so the handoff reset may drop a boost still needed by another held mutex. There is no propagation when an already-blocked owner receives an additional boost through a different mutex. FIFO handoff may select a lower-base-priority waiter.
+
+\diagram{inheritance}{Analytical priority inversion and inheritance example. Segment widths show order only.}{inheritance}
+
+When H blocks on L, L inherits H's priority and wins over M while ready. L's final unlock transfers ownership to H, which runs at a later dispatch. Without the boost, ready M would postpone L's unlock and H's progress. Lock-order cycles and owner deletion are unhandled. Mutex delete frees the allocation while leaving waiters and owner priority unchanged. Contended append and priority recomputation each take \(O(w)\) with \(w\) waiters, plus scheduling costs when yielding.
+
+\section{Event groups}
+
+An event group holds eight manually maintained bits. Wait tests either \((\mathrm{Bits}\mathbin{\&}M)=M\) for all bits or a nonzero intersection for any bit. An all-bits wait with zero mask returns immediately. An any-bit wait with zero mask cannot match. A failed match adds a heap-allocated wait record at the head and then suspends the current task. The allocation failure path returns without reporting the failure. There is a lost-wakeup window between publishing the record and setting the suspend bit. The bit setter updates or clears a bit and scans for matching records. Matching records are removed and their tasks resumed. The setter does not consume bits automatically and does not protect the full traversal. A repeated predecessor search during removal can make a scan \(O(w^2)\) in the worst case, before heap costs. Delete frees wait records and the group but leaves their tasks suspended. Manual task suspension uses the same bit, so a group wake can also cancel it.
+
+\section{Queue, ring buffer and mailbox}
+
+A queue takes a semaphore token, attempts its ring operation, then gives the opposite token. Send and receive discard the ring result. The ring reserves one slot between full and empty, so \(L\) slots can hold at most \(L-1\) items even with valid indices. Queue semaphores use \(L\) slots and narrow the 16-bit length to 8 bits. An advertised space token can therefore lead to a failed write and a falsely advertised item. Queue deletion can wake waiters into freed storage.
+
+Ring construction leaves indices uninitialized. Copies and 16-bit index access lack exclusion. AVR allocation-size multiplication can wrap. The destroy function contains \code{return FeeRTOS\_Free(aRingbuffer->Buffer);} as the body of the null check. GNU C accepts this void-expression return. A valid ring frees only its descriptor, and a null ring enters the invalid member access. A mailbox is a fixed-size overwrite buffer with interrupts masked during post and peek. It has no occupancy flag or wait list, and its initial bytes are unspecified. These IPC interfaces have no verified ISR contract.
+
+\srcnote{\source{Private/FeeRTOS_Semaphore.c}{3}{82}, \source{Private/FeeRTOS_Mutex.c}{3}{98}, \source{Private/FeeRTOS_Eventgroup.c}{3}{98}, \source{Private/FeeRTOS_Queue.c}{3}{51}, \source{Private/FeeRTOS_Ringbuffer.c}{12}{56}, \source{Private/FeeRTOS_Mailbox.c}{3}{35}.}

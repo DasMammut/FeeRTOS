@@ -1,0 +1,18 @@
+\chapter{System Architecture}
+\label{ch:architecture}
+
+The application calls subsystem headers under \code{Public/}. The kernel is a single address-space design. Tasks execute ordinary C functions on separate heap allocations, and all tasks share peripherals and global data. Task handles are pointers to private structures. The port contains the device-facing tick setup, stack bootstrap and register-level switch. Core code also includes AVR headers and uses device-specific critical-section macros and a \code{sleep} instruction.
+
+\diagram{architecture}{Logical dependencies and execution paths in the ATmega4809 build.}{architecture}
+
+\section{Startup and execution}
+
+\begin{enumerate}
+\item Startup supplied by the AVR toolchain establishes C runtime state and enters \code{main}. Initialize FeeRTOS once. \code{FeeRTOS\_Init} attempts to create the idle task and then the callback task. Each creation allocates the TCB, descriptor and stack buffer. The heap initializes on first allocation.
+\item Create application objects and tasks. The port writes a synthetic interrupt frame to each stack. Application data pointers are borrowed and must remain valid while referenced.
+\item \code{FeeRTOS\_StartScheduler} seeds selection from the task-list head, selects the first task, configures TCA0 and jumps to an assembly restore entry. With an empty list it returns immediately. It never calls \code{FeeRTOS\_Init} itself.
+\item During execution, the TCA0 handler saves a frame on the interrupted task's stack. The C scheduler processes a genuine tick, saves the outgoing SP in its descriptor and selects a task. The assembly tail restores the selected frame. Timer callbacks execute later through the callback task.
+\end{enumerate}
+
+Semaphores and mutexes link TCBs directly, while event groups allocate wait records. Queues combine semaphores and ring storage. The AVR port exchanges stack pointers with C through \code{SavedSP}.
+\srcnote{\source{Private/FeeRTOS.c}{3}{59}, \source{Private/FeeRTOS.c}{95}{110}, \source{Private/FeeRTOS.c}{162}{179}, \source{Private/IFeeRTOS.h}{4}{19}.}

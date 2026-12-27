@@ -1,0 +1,26 @@
+\begin{tikzpicture}[x=1cm,y=.49cm]
+\foreach \row/\offset/\field/\init in {
+  0/0/{Saved SP points here}/{Outside the persistent frame},
+  1/1/{r31}/{0},
+  2/2--6/{r30 through r26}/{0},
+  3/7/{r25}/{Argument high},
+  4/8/{r24}/{Argument low},
+  5/9--30/{r23 through r2}/{0},
+  6/31/{r1}/{0},
+  7/32/{SREG}/{0x80},
+  8/33/{r0}/{0},
+  9/34/{PC high}/{Entry word address high},
+  10/35/{PC low}/{Entry word address low}} {
+  \ifnum\row=0
+    \filldraw[fill=white,draw=RiscRule,dashed] (-2.45,-\row-.41) rectangle (2.1,-\row+.41);
+  \else
+    \filldraw[fill=RiscPaper,draw=RiscRule] (-2.45,-\row-.41) rectangle (2.1,-\row+.41);
+  \fi
+  \node[anchor=west,font=\small\ttfamily] at (-3.83,-\row) {\offset};
+  \node[anchor=west,font=\small] at (-2.35,-\row) {\field};
+  \node[anchor=west,font=\small] at (2.37,-\row) {\init};
+}
+\node[anchor=west,risc label] at (-3.83,.64) {Offset};
+\node[anchor=west,risc label] at (2.37,.64) {Initial content};
+\draw[risc line] (-4.2,-1) -- node[left,risc label,rotate=90,anchor=south]{Increasing addresses} (-4.2,-10);
+\end{tikzpicture}

@@ -1,0 +1,19 @@
+\begin{tikzpicture}[x=1cm,y=1cm,
+  unit/.style={risc block,text width=30mm},wide/.style={risc block,text width=48mm}]
+\node[wide] (app) at (0,0) {Application\\ \code{main.c} and task functions};
+\node[unit] (ipc) at (-5,-1.7) {Synchronization and IPC};
+\node[unit] (core) at (0,-1.7) {Task list and scheduler};
+\node[unit] (tim) at (5,-1.7) {Software timer list\\and callback task};
+\node[unit] (heap) at (-5,-3.6) {Kernel heap\\and task storage};
+\node[unit] (port) at (0,-3.6) {AVR context port\\C and assembly};
+\node[unit] (tca) at (5,-3.6) {ATmega4809\\TCA0 overflow};
+\draw[risc line] (app.south west) -- (ipc.north);
+\draw[risc line] (app) -- (core);
+\draw[risc line] (app.south east) -- (tim.north);
+\draw[risc line] (ipc) -- (core);
+\draw[risc line] (ipc) -- (heap);
+\draw[risc line] (core.south west) -- (heap.north east);
+\draw[risc line] (core) -- (tim);
+\draw[risc line] (port) -- (core);
+\draw[risc line] (tca) -- (port);
+\end{tikzpicture}

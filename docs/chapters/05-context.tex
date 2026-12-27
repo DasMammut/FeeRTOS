@@ -1,0 +1,43 @@
+\chapter{AVR Context Switching}
+\label{ch:context}
+
+The ATmega4809 has 32 8-bit general-purpose registers, an eight-bit status register and a stack pointer split into \code{SPH} and \code{SPL}. The interrupt PC is a word address with a two-byte stack representation on this device. The stack grows downward. A push stores at SP before decrementing it, and a pop increments SP before reading. The lowest saved byte is therefore at \(s+1\), where \(s\) is the post-save SP.\cite{mega4809,avrlibc}
+
+\diagram{startup}{First dispatch uses the shared restore macro with an already constructed frame.}{startup}
+
+\section{Persistent frame and bootstrap}
+
+Interrupt entry first pushes the return PC, low byte followed by high byte. The save macro then pushes original \code{r0}, SREG through \code{r0}, and \code{r1} through \code{r31}. It captures SP after all software pushes. The initial frame uses the same order, with the function pointer converted to a 16-bit word address, SREG initialized to \hex{80}, argument low/high bytes in \code{r24}/\code{r25}, and other registers zeroed.
+
+\diagram{stack}{Persistent context at offsets from saved SP, shown in pop order from top to bottom.}{stack}
+
+The persistent frame is \(2+1+1+31=35\) bytes. \code{call Schedule} adds a separate return PC below the saved SP. C calls and locals during dispatch also consume the outgoing task's stack. The stack budget must cover application depth, the saved frame, scheduler depth and any permitted interrupt nesting. For an untouched synthetic frame, the top return-address byte position for \(PC_L\) is \(\mathrm{Base}+S-1\), and the saved SP is \(\mathrm{Base}+S-36\).
+
+\srcnote{\source{Private/PortHW/atmega4809/Port_atmega4809_Port_ContextSW.S}{14}{99}, \source{Private/PortHW/atmega4809/Port_atmega4809_Port.c}{5}{25}, \source{Private/FeeRTOS_Stack.c}{24}{43}.}
+
+\section{Save, C handoff and restore}
+
+\diagram{context}{C runs on the outgoing stack. The assembly tail loads the incoming stack only after the C call has returned.}{context}
+
+The save sequence snapshots SP in a shared 16-bit \code{SavedSP}. The C scheduler stores that value in the interrupted descriptor after tick service, then writes the selected descriptor's saved SP back to the same global. The restore macro loads those bytes with \code{lds}, writes SPH and then SPL, pops \code{r31} down to \code{r1}, reloads SREG through \code{r0}, and finally reloads the original \code{r0}. \code{reti} consumes the incoming PC. If selection retains the outgoing task, both contexts refer to the same stack.
+
+\begin{lstlisting}[language=RiscAssembly,caption={Assembly entry points. Their shared restore macro installs SPH before SPL and pops the saved context before RETI.}]
+TCA0_OVF_vect:
+    SAVE_CONTEXT
+    call Schedule
+    RESTORE_CONTEXT
+    reti
+Port_RestoreContext:
+    RESTORE_CONTEXT
+    reti
+\end{lstlisting}
+
+The ISR reaches compiled C with the interrupted \code{r1} value still in the live register. AVR-GCC assumes \code{r1} is zero on C entry, but interrupted code can temporarily hold a nonzero value there, for example between multiplication and the subsequent clear. The assembly preserves \code{r1} on the stack but never clears it before \code{call Schedule}. This is an ABI gap visible in both source and disassembly.
+
+\section{First dispatch and interrupt state}
+
+
+
+The scheduler starts on the runtime's stack. A direct \code{jmp} bypasses the compiler epilogue and abandons that stack when the restore macro writes the selected SP. The fabricated PC enters the task function as if resuming from an interrupt. Initial SREG supplies the enabled I bit. On this device, interrupt entry does not clear SREG.I and \code{reti} does not set it. CPUINT tracks the executing interrupt level and \code{reti} retires that level on the ordinary ISR path. The use of \code{reti} outside ISR entry during startup was inspected as code and remains unverified on hardware.\cite{mega4809}
+
+\srcnote{\source{Private/FeeRTOS.c}{95}{110}, \source{Private/FeeRTOS.c}{162}{179}, \source{Private/PortHW/atmega4809/Port_atmega4809_Port_ContextSW.S}{51}{111}.}

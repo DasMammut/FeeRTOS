@@ -1,0 +1,29 @@
+\chapter{Interrupts and System Time}
+\label{ch:time}
+
+\section{Timebase configuration}
+
+\code{FeeRTOS\_SetupTickTimer} takes seconds per interrupt. It searches TCA dividers \(d\in\{1,2,4,8,16,64,256,1024\}\) in that order. For a representable positive request \(T_r\), it computes
+\[
+  \mathrm{PER}=\left\lfloor\frac{T_r F_{\mathrm{CPU}}}{d}\right\rfloor-1,
+  \qquad
+  T_{\mathrm{overflow}}=\frac{d(\mathrm{PER}+1)}{f_{\mathrm{PER}}}.
+\]
+The first unsigned result at most 65535 is used. A truncated zero count underflows the subtraction and fails the range check. The implementation uses floating-point arithmetic before converting to an integer. It sets PER, writes the CLKSEL prescaler field, enables OVF in INTCTRL and enables TCA0. It assumes the peripheral is available and in its normal single-counting configuration. The setup path does not reset CNT or program waveform mode, and scheduler startup ignores failure. The internal stop helper clears ENABLE and the OVF interrupt enable.\cite{mega4809}
+
+With the demo clock constant \(F_{\mathrm{CPU}}=\lfloor20{,}000{,}000/6\rfloor\), requested \(T_r=\SI{1}{\milli\second}\), and matching peripheral clock, the chosen prescaler is 1 and PER is 3332. The nominal period is \(\SI{0.9999}{\milli\second}\), about \(\SI{1000.10}{\hertz}\). The source does not configure or measure the oscillator or its prescaler. \code{F\_CPU} describes an assumed clock and cannot program it.
+
+\newpage
+\section{Normal overflow, forced yield and wrap}
+
+A normal overflow enters the assembly vector. \code{Port\_Schedule} clears OVF by writing a one, then \code{Schedule} increments the 32-bit \code{TickCount} and updates software timers. Yield saves CNT, clears pending OVF, writes PER to CNT, sets up a forced overflow through that same timer and restores the caller's SREG. On ISR service, the port restores saved CNT and clears OVF. \code{Schedule} clears the forced flag and skips both increment and timer update. The two NOPs in \code{FeeRTOS\_Yield} provide a short buffer for interrupt delivery. This is a hardware-dependent request. A pending genuine overflow can be cleared or coalesce with another, and a disabled interrupt defers the switch. The kernel does not compensate for elapsed time lost before CNT restoration.
+
+Unsigned \code{TickCount} wraps after \(2^{32}\) increments, about \(49.71\) days at \(\SI{1}{\milli\second}\) per counted tick. The scheduler does not correct missed hardware periods or count them from CNT. Timer deadline comparison at wrap is defective, as discussed in \cref{ch:timers}.
+
+\section{Critical sections and interrupt nesting}
+
+The public macros save SREG in an automatic \code{sreg\_save}, execute \code{cli()}, and restore SREG when exiting. Inner calls have their own local save, so they can restore the prior disabled state. Reusing the entry macro in one C scope redeclares the local variable. Use matched scopes and avoid scheduling or blocking while interrupts are masked. Only some data operations use these guards. Timer list mutation and several IPC paths lack complete protection. A volatile counter alone does not provide an atomic 32-bit read on the 8-bit CPU.
+
+CPUINT prevents same-level re-entry while servicing a level-0 vector. A configured level-1 vector can preempt level 0 when globally enabled, and an NMI has separate rules. FeeRTOS does not configure a nesting policy, allocate an ISR stack or preserve a second scheduler handoff. Its vector uses shared \code{SavedSP} and the task stack. Application ISRs should keep shared-kernel interaction outside the ISR because the source defines no supported ISR API contract.\cite{mega4809}
+
+\srcnote{\source{Private/PortHW/atmega4809/Port_atmega4809_TickTimer.c}{3}{57}, \source{Private/PortHW/atmega4809/Port_atmega4809_Port.c}{27}{38}, \source{Private/FeeRTOS.c}{113}{123}, \source{Private/FeeRTOS.c}{162}{179}, \source{Public/FeeRTOS.h}{24}{27}.}

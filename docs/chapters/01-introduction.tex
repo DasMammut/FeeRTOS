@@ -1,0 +1,26 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+FeeRTOS is Andreas Fanninger's personal operating-system engineering project. It implements a single-core embedded kernel in C and AVR assembly, with an ATmega4809 port and a small GPIO demonstration. The project explores how to represent tasks in SRAM, transfer execution between independent stacks, and coordinate work on an 8-bit microcontroller with limited memory. This manual describes the implementation at revision \texttt{\baselineShort}.\cite{source}
+
+\section{Engineering scope}
+
+\begin{RiscTable}{P{.28\linewidth}Y}
+\textbf{Subsystem} & \textbf{Mechanism in the reviewed revision}\\
+\midrule
+Execution & Task allocation and lifecycle, priority scheduling, round-robin selection within an eligible priority class, and an AVR interrupt-based context switch.\\
+Time & TCA0 overflow as the scheduler time source, voluntary yield through the same vector, software deadlines and a dedicated callback task.\\
+Coordination & Counting semaphores, recursive mutexes with direct priority inheritance, and event groups. Queue, mailbox and ring-buffer implementations also exist, with the constraints in \cref{ch:sync,ch:api}.\\
+Storage & Heap-backed task stacks and kernel objects. Two best-fit allocators are available as build-time alternatives.\\
+Platform & ATmega4809, its AVR ABI, device register definitions and interrupt vector table. The checked-in example uses PORTA and PORTC.\\
+\end{RiscTable}
+
+\section{Authorship and dependencies}
+
+Fanninger independently designed the operating-system architecture and wrote the kernel implementation, including its low-level C and AVR assembly. The tracked sources contain no vendored third-party RTOS or hardware abstraction library. AVR-GCC, GNU AVR binutils, AVR-LibC startup and device definitions, and standard library operations such as \code{memcpy} supply external implementation dependencies. The repository has no tracked project-wide source license at the reviewed revision. The manual's typesetting and font provenance are recorded in the accompanying build guide.
+
+\section{Development and verification status}
+
+FeeRTOS is a development kernel for the specified device. Some public interfaces expose behaviors with known lifecycle or concurrency defects. The original demonstration indicates the intended use of tasks and event flags. The ATmega4809 builds and disassembly in \cref{ch:verification} establish compile-time evidence. On-target execution, deadline behavior under load, and interrupt and scheduling latency remain unverified.
+
+\srcnote{\source{Public/FeeRTOS.h}{1}{27}, \source{main.c}{1}{48}. Individual contribution confirmed by the author.}

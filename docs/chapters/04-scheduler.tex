@@ -1,0 +1,23 @@
+\chapter{Scheduler Architecture}
+\label{ch:scheduler}
+
+\section{Selection algorithm}
+
+The scheduler uses effective priority, with higher numeric values winning. The public enumeration assigns 0 to idle, 1 to low, 2 to medium, 3 to high and 4 to callback. Task creation stores the supplied value without checking its range. A task is eligible when all bits of \code{BlockedFlags.All} are zero. Lists remain in insertion order. A task advances in the rotation through the selection cursor, while its links stay in place.
+
+\diagram{scheduler}{Decision flow of \code{getNextTask}. The retained-current fallback assumes an eligible idle task is present.}{scheduler}
+
+For a valid list of \(n\) tasks, the first pass always visits all \(n\). The second pass visits at most \(n\) entries when searching from the head, or \(n-1\) when wrapping after the current task. Selection takes \(\Theta(n)\) time and constant auxiliary space. A normal tick also visits \(m\) software timers, for total \(\Theta(n+m)\) list-processing work, with constant interrupt-frame operations and per-expiration arithmetic for periodic timers. A forced yield skips the timer pass. These bounds count operations and list visits.
+
+\newpage
+\section{Triggers, fairness and idle behavior}
+
+Startup invokes selection with the list head as current. A TCA0 overflow subsequently drives periodic selection. Yield requests the same interrupt and can rotate among equals before the nominal tick. Blocking calls mark a task before requesting yield. A resume, give, unlock or task creation does not itself call the scheduler. A newly eligible higher-priority task can preempt once the next dispatch point is reached.
+
+\diagram{schedule-timing}{Illustrative dispatch order. Each column represents a scheduling opportunity. Column width carries no timing units.}{schedule-timing}
+
+For creation order idle, A, B, H with A and B at medium and H at high, both medium tasks rotate while H is blocked. Once H becomes ready, head-first search chooses H at the next opportunity. When H blocks, the search starts at the head again and selects A. Round-robin fairness applies within a continuously eligible highest-priority set while the rotating branch is used. Repeated head-first decisions favor earlier entries, and any continuously eligible higher-priority task can starve lower levels.
+
+The intended idle task is ready at priority zero. It issues \code{sleep} only when the list head has no successor. The normal initialization adds a callback task too, so both internal tasks alone prevent that condition. Idle scans the list and yields when another ready task exists. The port does not enable sleep through \code{SLPCTRL}. If no entry is eligible, the final fallback returns the current TCB even if it is blocked.
+
+\srcnote{\source{Public/FeeRTOS.h}{16}{22}, \source{Private/FeeRTOS.c}{95}{123}, \source{Private/FeeRTOS.c}{162}{245}, \source{Private/FeeRTOS_Timer.c}{52}{69}.}

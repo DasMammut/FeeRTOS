@@ -1,0 +1,13 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[risc state,text width=30mm] (active) at (-5.35,0) {Linked and active};
+\node[risc state,text width=30mm] (due) at (0,0) {Overflow flag set};
+\node[risc state,text width=30mm] (call) at (5.35,0) {Callback dispatch};
+\node[risc state,text width=30mm] (free) at (5.35,-1.7) {Unlinked and freed};
+\node[risc state,text width=30mm] (null) at (0,-1.7) {Flag persists\\if callback is null};
+\draw[risc line] (active) -- node[above,risc label]{due tick} (due);
+\draw[risc line] (due) -- node[above,risc label]{callback set} (call);
+\draw[risc line] (due) -- (null);
+\draw[risc line] (call) -- node[right,risc label]{one-shot cleanup} (free);
+\draw[risc line] (call.north) -- ++(0,.63) -| node[pos=.25,above,risc label]{periodic timer remains linked} (active.north);
+\draw[risc line] (null) -- node[above,risc label]{explicit delete} (free);
+\end{tikzpicture}

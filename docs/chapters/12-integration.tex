@@ -1,0 +1,34 @@
+\chapter{Hardware Integration and Build System}
+\label{ch:integration}
+
+\section{Device, toolchain and SRAM}
+
+The port targets the ATmega4809. The AVR-GCC device selection is \code{-mmcu=atmega4809}. The build needs corresponding AVR-LibC device headers, startup objects and device linker support. The uppercase \code{.S} uses the compiler preprocessor for register addresses and the vector name. The observed ELF binds \code{TCA0\_OVF\_vect} to \code{\_\_vector\_7}. The default vector table and startup program come from the toolchain. The checked-in files supply no custom linker script.
+
+Provide \code{F\_CPU} in each relevant translation unit. The demonstration defines \code{(20000000UL/6)} in its own file. This constant must describe the actual peripheral-clock assumption in the port. Reserve TCA0 for the kernel, preserve normal single-counter operation and leave maskable interrupt service available in running tasks. The port depends on a noncompact startup vector table as used in the reproduced build.
+
+The ATmega4809 provides \(\SI{48}{\kilo\byte}\) of flash in device nomenclature (\(49152\) bytes) and 6144 bytes of SRAM.\cite{mega4809} The diagnostic Heap 1 ELF reports 6096 bytes of text/read-only content and 5144 bytes of static SRAM (2 bytes data, 5142 bytes BSS). This leaves 1000 bytes beyond linked static allocation for runtime stack and any other use of that space. The 5120-byte kernel heap is already included in BSS. All task stacks in this kernel come from that reserved heap, while reset and initial C startup use the runtime stack.
+
+\section{Build provenance and reproducible compile probe}
+
+The tracked source tree contains no firmware Makefile, IDE project, CI recipe or flashing script. The adjacent local Atmel Studio project identifies ATmega4809 and AVR-GCC with the same nominal clock expression. Its generated Debug recipe refers to older filenames before the current \code{Public/}, \code{Private/} and port organization. The following diagnostic command adapts the device and clock settings to the current source layout. It was executed with AVR-GCC 7.3.0, GNU AVR binutils and the default Heap 1 configuration from a temporary copy. It uses GNU C and the device default linker configuration.
+
+\begin{lstlisting}[language=bash,caption={Diagnostic firmware build from the root of a temporary checkout.}]
+port=Private/PortHW/atmega4809
+avr-gcc -mmcu=atmega4809 -std=gnu11 -Os -Wall -Wextra \
+  -Wstrict-prototypes '-DF_CPU=(20000000UL/6)' \
+  -IPublic -IPrivate -I"$port" \
+  main.c Private/*.c "$port"/*.c "$port"/*.S -o probe.elf
+avr-size -A probe.elf
+avr-objdump -dr probe.elf
+\end{lstlisting}
+
+Select only one allocator in \code{FeeRTOS\_GLOBALS.h}. Linking with a toolchain defaulting to \code{-fno-common} exposes the multiply defined \code{TickCount}; the reproduced GCC 7.3.0 probe uses its common-symbol default. \Cref{ch:verification} records the diagnostic warnings and alternate heap build.
+
+\section{Application and debugging workflow}
+
+Include the public headers for each subsystem. Create and validate application handles during boot, before starting the scheduler. Task stacks must account for both task depth and the port's interrupt frame plus scheduler calls. App-owned callback and task data must remain valid while referenced. A successful scheduler start transfers control permanently to active tasks.
+
+The older local IDE project lists simulator and nEDBG configurations. Device programming and debugging are via UPDI on supported hardware. The current tracked project gives no board target, programming recipe or verified upload sequence. For offline inspection the ELF provides symbol and vector addresses. Inspect \code{Schedule}, \code{Port\_RestoreContext}, the TCA0 ISR and \code{SavedSP} to follow ownership of SP across dispatch. Future device diagnosis can use those same checkpoints with a matching debugger and target build. Breakpoints can affect TCA timing and cannot establish jitter or latency.
+
+\srcnote{\source{main.c}{1}{48}, \source{Public/FeeRTOS_GLOBALS.h}{1}{32}, \source{Private/PortHW/atmega4809/Port_atmega4809_Port_ContextSW.S}{5}{11}.}

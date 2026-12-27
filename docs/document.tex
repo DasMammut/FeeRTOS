@@ -1,0 +1,57 @@
+\documentclass{risc-manual}
+\usepackage{risc-diagrams}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\addbibresource{references.bib}
+\DeclareFieldFormat{url}{\href{#1}{Online source}}
+\makeatletter
+\patchcmd{\l@chapter}{\vskip 1.0em \@plus\p@}{\vskip .55em}{}{}
+\makeatother
+\input{metadata}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\source}[3]{\href{https://github.com/DasMammut/FeeRTOS/blob/\baseline/#1\#L#2-L#3}{\nolinkurl{#1}, #2–#3}}
+\newcommand{\srcnote}[1]{\par\smallskip{\small\raggedright\color{RiscMuted}\textbf{Source evidence.} #1\par}}
+\newcommand{\hex}[1]{\texttt{0x#1}}
+\newcommand{\diagram}[3]{\begin{figure}[!htbp]\centering\input{figures/#1}\caption{#2}\label{fig:#3}\end{figure}}
+\newcommand{\api}[3]{%
+  \par\Needspace{5\baselineskip}%
+  \phantomsection\label{api:#1}%
+  {\color{RiscCopper}\bfseries\nolinkurl{#1}}\par\nopagebreak
+  \begingroup\small\noindent\ttfamily\raggedright #2\par\endgroup\nopagebreak
+  #3\par\smallskip}
+\begin{document}
+\RiscStart
+\chapter*{Document control}
+\pdfbookmark[0]{Document control}{control}
+\begin{RiscTable}{l l Y}
+\textbf{Revision} & \textbf{Date} & \textbf{Summary}\\
+\midrule
+1.0 & 2026-12-27 & Initial technical reference for the ATmega4809 kernel, public interfaces, and verification evidence.\\
+\end{RiscTable}
+\textbf{Source revision} \quad \texttt{\baseline}
+
+This manual describes the implementation at the pinned revision. The source links resolve to that revision, and the verification chapter records the checks performed for this edition. The application behavior and timing diagrams follow the source model unless an execution result is explicitly identified.
+
+\begingroup\small\setlength{\parskip}{0pt}\tableofcontents\endgroup
+\mainmatter
+\input{chapters/01-introduction}
+\input{chapters/02-architecture}
+\input{chapters/03-tasks}
+\input{chapters/04-scheduler}
+\input{chapters/05-context}
+\input{chapters/06-interrupts}
+\input{chapters/07-synchronization}
+\input{chapters/08-timers}
+\input{chapters/09-memory}
+\input{chapters/10-structures}
+\input{chapters/11-api}
+\input{chapters/12-integration}
+\input{chapters/13-examples}
+\input{chapters/14-verification}
+\input{chapters/15-limitations}
+\appendix
+\input{appendices/reference}
+\input{appendices/api-index}
+\input{appendices/glossary}
+\defbibheading{localrefs}[References]{\section*{#1}\phantomsection\addcontentsline{toc}{section}{#1}}
+\printbibliography[heading=localrefs]
+\end{document}

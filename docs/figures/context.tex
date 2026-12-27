@@ -1,0 +1,13 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[risc block,text width=29mm] (irq) at (-4.8,0) {IRQ on task A\\Hardware pushes PC};
+\node[risc block,text width=29mm] (save) at (0,0) {Save registers\\Capture A's SP};
+\node[risc block,text width=29mm] (c) at (4.8,0) {Call C scheduler\\Store A, select B};
+\node[risc block,text width=29mm] (done) at (4.8,-1.65) {Return from C\\SP still on A};
+\node[risc block,text width=29mm] (switch) at (0,-1.65) {Write B's SP\\Pop B's registers};
+\node[risc block,text width=29mm] (ret) at (-4.8,-1.65) {RETI pops B's PC\\Continue task B};
+\draw[risc line] (irq) -- (save);
+\draw[risc line] (save) -- (c);
+\draw[risc line] (c) -- (done);
+\draw[risc line] (done) -- (switch);
+\draw[risc line] (switch) -- (ret);
+\end{tikzpicture}

@@ -1,0 +1,25 @@
+\chapter{Glossary and References}
+
+\begin{RiscTable}{P{.27\linewidth}Y}
+\textbf{Term} & \textbf{Meaning in this manual}\\
+\midrule
+ABI & Application binary interface. Register, argument, pointer and data layout conventions required at the C/assembly boundary.\\
+AVR & Microcontroller instruction architecture used by the ATmega4809.\\
+BSS & Zero-initialized static storage. Includes the selected FeeRTOS heap array.\\
+CPUINT & AVR CPU interrupt controller. Records active priority levels and controls interrupt dispatch.\\
+ELF & Executable and Linkable Format, used for linked AVR programs and symbol inspection.\\
+FIFO & First in, first out. Order of waiters for semaphore release and mutex handoff.\\
+GPIO & General-purpose input/output. Used for the PORTA and PORTC demo.\\
+IPC & Inter-task communication, including queues, mailboxes and event groups.\\
+ISR & Interrupt service routine. TCA0 overflow enters the assembly scheduler vector.\\
+PC and SP & Program counter and stack pointer. The context includes the stacked PC and a saved SP for each task.\\
+Priority inheritance & A contending task's effective priority can raise that of the mutex owner.\\
+RETI & AVR return-from-interrupt instruction used after restoring a task's frame.\\
+SREG & CPU status register, including the global interrupt enable bit.\\
+TCA0 & Timer/Counter Type A instance zero, used for the tick and forced yield.\\
+TCB & Task control block. Heap-allocated record representing a task.\\
+Tick & One increment of kernel time for a serviced genuine overflow.\\
+UPDI & Unified Program and Debug Interface on the ATmega4809.\\
+\end{RiscTable}
+
+The document follows the personal reference-manual series used for the FPGA-RISC technical reference.\cite{personal}

@@ -1,0 +1,12 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[risc state,text width=29mm] (free) at (-5,0) {Unowned\\depth 0};
+\node[risc state,text width=29mm] (owner) at (0,0) {Owned by A\\depth \(k\ge 1\)};
+\node[risc state,text width=29mm] (wait) at (5,0) {A owns\\B waits at head};
+\node[risc state,text width=31mm] (new) at (5,-1.75) {B owns\\depth 1};
+\draw[risc line] (free.10) -- node[above,risc label]{A locks} (owner.170);
+\draw[risc line] (owner.190) -- node[below,risc label]{A's final unlock} (free.350);
+\draw[risc line] (owner) -- node[above,risc label]{B locks} (wait);
+\draw[risc line] (wait) -- node[right,risc label]{A's final unlock} (new);
+\node[risc label,text width=37mm,align=center] at (0,-1.7) {A's relock increases depth.\\Nonfinal unlock decreases it.};
+\node[risc label,text width=36mm,align=center] at (5,1.15) {A inherits B's priority\\if greater};
+\end{tikzpicture}

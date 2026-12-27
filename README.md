@@ -56,3 +56,7 @@ Da embedded Systeme kritisch auf Speicherfehler reagieren, bietet FeeRTOS spezia
 
     Stack-Management: Jeder Task erhält einen isolierten Stack-Bereich. Der Port-Layer initialisiert diesen so, dass er wie ein unterbrochener Interrupt-Kontext aussieht.
 
+## Documentation
+
+- [FeeRTOS Kernel Architecture and Technical Reference Manual (PDF)](docs/FeeRTOS-Technical-Reference.pdf)
+- [LaTeX source](docs/document.tex) and [documentation build instructions](docs/README.md)

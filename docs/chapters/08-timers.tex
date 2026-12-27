@@ -1,0 +1,24 @@
+\chapter{Software Timers}
+\label{ch:timers}
+
+\section{Deadlines and activation}
+
+A timer starts when created. The object stores \code{WakeTick}, original milliseconds, callback and argument, a list link, and Boolean \code{Overflow} and \code{AutoReload}. Creation rejects zero duration and allocation failure. It appends to an unsorted singly linked list. The API has delete but offers no separate start, stop, restart, period-change or overrun-read operation. Delete searches for a matching address, unlinks it if found and frees its allocation.
+
+For duration \(D\) in milliseconds, the implementation casts the positive floating-point expression \((D/1000)/T_r\) to \code{uint32\_t}, then adds the current tick modulo \(2^{32}\). Conversion truncates the evaluated value when it fits. Rounding in the floating-point calculation can change the integer tick count even with a nominal \(\SI{1}{\milli\second}\) tick. The API does not check whether the conversion fits. Tick resolution governs expiration checks. Callback latency additionally depends on dispatch and prior callbacks.
+
+\diagram{timer}{Timer lifecycle as implemented. A pending flag can coexist with a reloaded deadline.}{timer}
+
+\section{ISR scan and task dispatch}
+
+On every real tick, \code{FeeRTOS\_UpdateTimers} tests \code{TickCount >= WakeTick}. It marks each expired timer and resumes the callback task when any timer matched. It advances a periodic deadline by one interval from its old value. An overdue periodic timer can advance once per tick, with one pending Boolean for any unserviced expirations. A one-shot deadline remains unchanged until deletion. A timer with a null callback keeps the overflow flag when due and has no public accessor. A null-callback one-shot persists and can repeatedly wake the callback task until deleted.
+
+The dedicated task runs initially because it is created ready, then suspends itself after a list pass. While traversing the list it saves the next pointer, clears a handled overflow flag, restores prior SREG and invokes the function with \code{CallbackArgs}. It masks interrupts again after return and attempts one-shot deletion. Callbacks execute sequentially on the same task's stack at effective callback priority. A slow or blocking callback delays later callbacks. A callback that delays itself can leave the task awaiting a delay timer that needs this same task to run.
+
+\section{Lifetime and timing constraints}
+
+Create and delete do not guard the whole list or protect a multi-byte tick read. Delay calls creation inside a critical section, and the callback task traverses with exclusion except across user code. The cached successor can become stale if a callback deletes that object or another task mutates the list while interrupts are enabled. Deleting the firing one-shot inside its own callback also leaves the automatic cleanup attempting deletion again by address. \code{DelayCallback} does this and clears the task's stored timer handle. Without address reuse and with a valid list, the second deletion finds no match. A recreated object at that address could instead be removed. The callback task can also lose a wake between restoring SREG and suspending itself after a pass.
+
+The plain unsigned comparison fails across wrap. For example, with current tick \hex{FFFFFFFD} and a four-tick interval, deadline wraps to \hex{00000001}. The next tick, \hex{FFFFFFFE}, already satisfies the unsigned comparison, producing early expiration. List creation, removal, update and callback scan are linear in timer count, excluding heap work, callback execution and any cleanup traversals. Repeated one-shot deletion during a callback pass can add quadratic total list work.
+
+\srcnote{\source{Private/FeeRTOS_Timer.c}{3}{95}, \source{Private/IFeeRTOS_Timer.h}{9}{19}, \source{Private/FeeRTOS.c}{125}{134}, \source{Private/FeeRTOS.c}{247}{254}.}

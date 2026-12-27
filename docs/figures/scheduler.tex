@@ -1,0 +1,12 @@
+\begin{tikzpicture}[x=1cm,y=1cm, every node/.style={align=center}]
+\node[risc block,text width=58mm] (scan) at (0,0) {Scan the list for highest eligible priority \(p\)\\Start at idle priority};
+\node[risc state,text width=58mm] (test) at (0,-1.55) {\(p >\) current priority\\or current blocked?};
+\node[risc block,text width=50mm] (head) at (-3.65,-3.15) {Scan from list head};
+\node[risc block,text width=50mm] (cycle) at (3.65,-3.15) {Scan after current, wrapping\\until reaching current};
+\node[risc block,text width=67mm] (select) at (0,-4.8) {Return first eligible match at priority \(p\)\\Retain current if no match was found};
+\draw[risc line] (scan) -- (test);
+\draw[risc line] (test.south west) -- node[left,risc label]{Yes} (head.north);
+\draw[risc line] (test.south east) -- node[right,risc label]{No} (cycle.north);
+\draw[risc line] (head.south) -- (select.north west);
+\draw[risc line] (cycle.south) -- (select.north east);
+\end{tikzpicture}

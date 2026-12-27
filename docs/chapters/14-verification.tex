@@ -1,0 +1,50 @@
+\chapter{Testing and Verification}
+\label{ch:verification}
+
+\section{Evidence available for this revision}
+
+\begin{RiscTable}{P{.23\linewidth}Y}
+\textbf{Evidence level} & \textbf{Result and scope}\\
+\midrule
+Source inspection & All tracked C, assembly and headers were reviewed at \texttt{\baselineShort}. The API inventory was checked against declarations and definitions. The tracked tree has one GPIO example and no test suite.\\
+AVR compilation & Original demo and all enabled modules compiled and linked with AVR-GCC 7.3.0 and AVR binutils 2.26.20160125. Heap 2 also linked with a temporary alternate configuration header. The documentation example compiled and linked in a separate minimal boot wrapper.\\
+ELF and ABI inspection & Confirmed vector 7 links to the assembly ISR and that both exit paths execute \code{reti}. Register save and restore sequences and the C call are present. Compile-only symbol size and offset probes checked the data layout.\\
+Bounded host checks & Scheduler source extraction exercised seven decisions. Actual timer-list source was compiled with host mocks and exercised create, ordinary expiry, periodic reload and early expiry across wrap.\\
+Simulator & No run for this baseline. An older Atmel Studio configuration lists a simulator. There is no matching simulator execution trace.\\
+Physical AVR hardware & No independently reproduced run for this baseline. Historical ELF and HEX artifacts show a compiled older project and do not establish upload or execution.\\
+Measured real-time behavior & No latency, jitter, throughput or sustained-load measurements were available or produced.\\
+\end{RiscTable}
+
+\section{Build diagnostics}
+
+The probe in \cref{ch:integration} used \code{-Os}, \code{-Wall}, \code{-Wextra} and \code{-Wstrict-prototypes}. Warnings include the obsolete AVR-LibC delay include, the empty-parameter-list declaration and definition of \code{FeeRTOS\_UpdateTimers}, and unused critical-section saves in scheduler startup and the callback task's inner scope. GNU C accepts the ring destructor's void-expression return under those flags. A selective link of the scheduler and timer objects compiled with \code{-fno-common} failed with duplicate \code{TickCount}, confirming the header-definition dependency.
+
+\begin{RiscTable}{Yrrr}
+\textbf{AVR ELF} & \textbf{Text + read-only} & \textbf{Data} & \textbf{BSS}\\
+\midrule
+Original demo, Heap 1 & 6096 & 2 & 5142\\
+Original demo, Heap 2 & 6108 & 2 & 5142\\
+Documentation example wrapper, Heap 1 & 6360 & 2 & 5147\\
+\end{RiscTable}
+All sizes in the table are bytes reported by \code{avr-size}. The second build selected \code{HEAP2} through a temporary include-path overlay and used the same target and relevant flags. No source was adjusted to suppress warnings or change kernel behavior. The \code{avr-nm -S} layout probe used arrays sized by \code{sizeof}; compile-time \code{offsetof} assertions checked all TCB fields. An AVR object with constant expressions for tick calculations encoded PER 3332, 50 ticks for the 50 ms expression, and 499 ticks for the constant 500 ms expression on this toolchain. This last result demonstrates floating-point rounding in the checked constant-expression probe. Runtime callback timing was not measured.
+
+\section{Bounded host checks}
+
+The scheduler probe compiled the unmodified bodies of \code{getNextTask} and \code{isReadyToRun} with the current internal task declaration and a synthetic four-node list. Assertions checked startup priority, both directions of equal-priority rotation, higher-priority selection, head-first selection after blocking, idle selection and the blocked-current fallback. GNU GCC 13.3.0 ran all seven assertions successfully. This probe bypassed the AVR port and the actual tick ISR.
+
+The timer harness compiled \code{Private/FeeRTOS\_Timer.c} with host allocation in place of the kernel heap and a mock resume counter. It verified zero rejection, initial wake tick 14 from tick 10 plus four ticks, no expiry at 13, expiry at 14 and reload to 18. It also checked that a wrapped wake tick of 1 expired at \hex{FFFFFFFE}. That observation reproduces the source defect. These controlled checks omit interrupt interleavings, AVR floating-point differences and callback execution.
+
+\section{Requirements and verification matrix}
+
+\begin{RiscTable}{P{.23\linewidth}P{.29\linewidth}Y}
+\textbf{Check} & \textbf{Disposition} & \textbf{Additional verification}\\
+\midrule
+Context preservation & Frame and vector inspected. \code{r1} ABI issue found. & Exercise every saved register, status flags, first startup and interrupt return on target.\\
+Task switching and fairness & Host assertions cover finite list selection. & Run target switches, changing priorities, starvation and sustained equal-priority load.\\
+Priority inheritance & Direct boost and FIFO handoff reviewed. & Exercise contention, nested ownership, restoration and chained blocking.\\
+Synchronization and IPC & Source review identifies lifecycle and capacity defects. & Run controlled interleavings for handoffs, lost wakes, cancellation and repeated operations.\\
+Timer accuracy and wrap & Arithmetic inspected; host reproduced early expiry. & Check target wrap, reload, callback jitter, overruns and missed tick behavior.\\
+Stack bounds & Frame size and software push guard checked. & Stress the minimum viable stack and check high-water use under ISR nesting.\\
+Heap exhaustion and fragmentation & Algorithms and metadata sizes inspected. & Exercise failure, split boundaries, coalescing, repeated free and concurrent usage.\\
+Latency and sustained load & Unmeasured. & Instrument ISR entry and task dispatch. Vary task count, timer density, heap churn and ISR traffic.\\
+\end{RiscTable}

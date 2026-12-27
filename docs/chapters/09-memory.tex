@@ -1,0 +1,48 @@
+\chapter{Dynamic Memory Management}
+\label{ch:heap}
+
+\section{Heap organization and selection}
+
+Each allocator uses a \(\SI{5120}{\byte}\) static array and an address-ordered list of all blocks, including allocated blocks. Initialization places a single free header at the array base. \code{FreeBytes} tracks the sum of free payload bytes after initialization. Allocation initializes lazily, rounds each nonzero request to an even payload length and scans for the smallest eligible block. An equal-size tie keeps the first block seen. Both implementations expose the same functions, and only one may be compiled active.
+
+\diagram{heap-format}{Heap header formats for the observed AVR ABI. Spacers come from the allocator's explicit even-byte header stride.}{heap-format}
+
+\begin{RiscTable}{P{.23\linewidth}YY}
+\textbf{Property} & \textbf{Heap 1} & \textbf{Heap 2}\\
+\midrule
+Size source & Stores a \code{size\_t} payload length. & Computes bytes to the next header, or to the array end for the last block.\\
+Header bytes & \code{sizeof}=5, stride \(H=6\). & \code{sizeof}=3, stride \(H=4\).\\
+Initial free payload & 5114 bytes. & 5116 bytes.\\
+Coalescing & Updates surviving size and next pointer. & Changes links so the surviving span grows automatically.\\
+Selection & Checked-in default. & Alternative \code{HEAP2} configuration.\\
+\end{RiscTable}
+
+For \(B\) blocks with sizes \(P_i\) and header stride \(H\), an intact heap satisfies
+\[
+  \sum_{i=1}^{B}P_i = 5120 - BH.
+\]
+The payload savings per equal block population are \(2B\) bytes for Heap 2. A two-byte-aligned stride and even payload requests preserve each header's parity relative to the byte array. The implementation supplies no explicit base-alignment attribute or general-purpose alignment contract.
+
+\section{Splitting and coalescing}
+
+For aligned request \(A\) and candidate payload \(P\), the allocator splits only if \(P\geq A+H+2\). The suffix payload becomes \(P-A-H\). With internal fragmentation enabled, a fitting block that cannot split is consumed whole. With that option removed, only an exact fit or a splittable candidate qualifies. This can leave small holes unusable for a particular request. A free searches for an exact payload pointer, marks the block free and merges with its free predecessor, then with the resulting block's free successor. Each removed header adds \(H\) bytes back to free payload.
+
+\diagram{heap-operations}{Splitting, coalescing and external fragmentation. Widths are conceptual.}{heap-operations}
+
+For example, Heap 1 can split an 18-byte free payload for a 9-byte request. It rounds to 10 bytes and leaves \(18-10-6=2\) payload bytes in a new free block. Freeing the 10-byte payload beside that remainder returns the original 18 bytes. If two free payloads of 10 and 12 bytes are separated by a live allocation, a 16-byte request fails despite 22 total free payload bytes.
+
+\section{Failure, concurrency and cost}
+
+Zero or an oversized request returns null. A positive request can also fail because no contiguous candidate fits. A null free is ignored, and a pointer absent from the payload list is ignored. A repeated free of a still-listed block is accepted and adds its payload to \code{FreeBytes} again. An explicit heap reinitialization rewrites the head even when live allocations exist. Pointer scanning assumes intact metadata and cannot detect adjacent writes outside a caller's allocation.
+
+Both allocators use critical sections for the list traversal, split and coalescing. The initial \code{FreeBytes} check occurs outside exclusion, so its multi-byte read can observe a stale or torn value under concurrent use. Neither allocator supplies a separate ISR entry point. For \(B\) current blocks, best fit takes \(\Theta(B)\) and freeing takes \(O(B)\) with constant work after locating the block. The scans run with interrupts masked. This gives workload-dependent interrupt blocking even before tick and scheduler processing.
+
+\section{Task footprint}
+
+Under the observed ABI, the TCB rounds from 17 to 18 bytes, the stack descriptor consumes six bytes, and requested size \(S\) rounds to \(2\lceil S/2\rceil\). For three successful splits, the incremental reduction in free bytes is
+\[
+  18+6+2\lceil S/2\rceil+3H .
+\]
+Heap 1 therefore consumes 170 bytes per internal task with a 128-byte stack. Two such tasks account for 340 bytes. Two demo tasks with 64-byte stacks add 212 bytes, and the event-group object adds 10 bytes, for 562 bytes of free-payload reduction before delay timers and wait records. This assumes boot-time allocations split the initial span, and leaves 4552 free payload bytes after the demo's startup allocations. Static SRAM use is listed separately in \cref{ch:integration,ch:verification}.
+
+\srcnote{\source{Private/FeeRTOS_Heap1.c}{5}{128}, \source{Private/IFeeRTOS_Heap1.h}{12}{18}, \source{Private/FeeRTOS_Heap2.c}{5}{132}, \source{Private/IFeeRTOS_Heap2.h}{12}{17}.}

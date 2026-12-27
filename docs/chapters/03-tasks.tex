@@ -1,0 +1,34 @@
+\chapter{Task Management}
+\label{ch:tasks}
+
+\section{Representation and ownership}
+
+A \code{TFeeRTOS\_TaskHandle} identifies a heap-allocated \code{TFeeRTOS\_Task} by address. Addresses may be reused after deletion. The API has no numeric task identifier, generation counter or handle validation. A task owns its descriptor, stack buffer and pending delay timer. The caller retains ownership of \code{UserData}.
+
+\begin{RiscTable}{P{.26\linewidth}P{.14\linewidth}Y}
+\textbf{TCB fields in order} & \textbf{Byte offsets} & \textbf{Role}\\
+\midrule
+\code{TaskFunction}, \code{UserData} & 0, 2 & Entry function and caller-supplied argument.\\
+\code{nextWaiting}, \code{nextTask} & 4, 6 & Intrusive semaphore/mutex waiter linkage and independent creation-order linkage.\\
+\code{DelayTimer}, \code{Stack} & 8, 10 & Optional delay timer and stack descriptor.\\
+\code{BlockedFlags} & 12 & Union of one byte and bit fields for suspend, delay and semaphore/mutex blocking.\\
+\code{Priority}, \code{BasePriority} & 13, 15 & Effective priority and creation-time priority for inheritance restoration.\\
+\end{RiscTable}
+
+The listed offsets follow the observed AVR-GCC ABI and were checked with \code{offsetof}. The TCB occupies 17 bytes under the checked build options. The stack descriptor records the requested size, saved SP and base pointer. Its six bytes are distinct from stack payload and heap metadata. See \cref{ch:data,ch:heap}.
+
+\section{Creation and eligibility}
+
+Creation rejects a null entry and rolls back a failed stack allocation. It appends the TCB under a critical section and constructs the synthetic frame before returning the handle. The stack helper starts SP at \(\mathrm{Base}+S-1\). Its bounds check keeps at least one unused byte below a complete frame. The 35-byte frame therefore requires a requested size of at least 36 bytes to be written in full, before accounting for task execution or interrupt call depth. Neither creation nor the port reports a truncated frame. Task entry functions must keep control or arrange an explicit safe lifecycle. The synthetic PC targets the function directly and supplies no return trampoline.
+
+
+
+\newpage
+\section{Blocking, resumption and deletion}
+\diagram{tasks}{Task states derived from list membership, block bits and the current-task pointer. A task can hold several block reasons simultaneously.}{tasks}
+
+\code{SuspendTask} sets the suspend bit and requests a yield for the current task. \code{ResumeTask} clears only that bit. A delayed or semaphore-blocked task remains ineligible until its other bits clear. Event-group waiting uses the same suspend bit. Running and ready share \code{BlockedFlags.All == 0}. Running additionally means the TCB is selected as \code{CurrentTask}.
+
+Deletion removes an attached delay timer, frees the stack buffer and descriptor, unlinks the TCB by searching for its predecessor, then frees the TCB. There is no cleanup for resource ownership, semaphore/mutex links, event wait records or the cached callback-task handle. A stale non-null task handle can cause invalid accesses during deletion. Self-deletion frees the live stack and TCB before attempting to yield, so the subsequent interrupt can use a freed stack and \code{Schedule} can dereference the freed TCB. Use task-management operations from task or pre-start context as specified in \cref{ch:api}. The kernel reserves no separate deletion stack and exports no ISR variants.
+
+\srcnote{\source{Private/IFeeRTOS.h}{21}{46}, \source{Private/FeeRTOS.c}{24}{93}, \source{Private/FeeRTOS.c}{125}{152}, \source{Private/FeeRTOS_Stack.c}{3}{44}.}

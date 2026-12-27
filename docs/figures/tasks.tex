@@ -1,0 +1,15 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[risc state] (new) at (-5.1,0) {Create};
+\node[risc state] (ready) at (0,0) {Ready};
+\node[risc state] (run) at (5.1,0) {Running};
+\node[risc state] (blocked) at (0,-1.9) {Blocked};
+\node[risc state] (gone) at (-5.1,-1.9) {Deleted};
+\draw[risc line] (new) -- node[above,risc label]{append and seed frame} (ready);
+\draw[risc line] (ready.15) -- node[above,risc label]{dispatch} (run.165);
+\draw[risc line] (run.195) -- node[below,risc label]{preempt or yield} (ready.345);
+\draw[risc line] (run.south) |- node[pos=.7,below,risc label]{delay, wait or suspend} (blocked.east);
+\draw[risc line] (ready.240) -- node[left,risc label]{suspend} (blocked.120);
+\draw[risc line] (blocked.60) -- node[right,risc label]{last blocker clears} (ready.300);
+\draw[risc line] (ready.south west) to[out=210,in=45] node[pos=.52,above,risc label]{delete} (gone.north east);
+\draw[risc line] (blocked) -- node[above,risc label]{delete path} (gone);
+\end{tikzpicture}

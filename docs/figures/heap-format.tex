@@ -1,0 +1,18 @@
+\begin{tikzpicture}[x=1.08cm,y=.8cm]
+\foreach \y/\heap in {0/1,-1.25/2}{
+  \node[risc label,anchor=east] at (-.16,\y) {Heap \heap};
+}
+\foreach \x/\w/\y/\labelname in {
+  0/2/0/Size,2/2/0/Next,4/1/0/Free,5/1/0/Pad,6/3.2/0/Payload,
+  0/2/-1.25/Next,2/1/-1.25/Free,3/1/-1.25/Pad,4/5.2/-1.25/Payload}{
+  \filldraw[fill=RiscPaper,draw=RiscMuted] (\x,{\y-.3}) rectangle ++(\w,.6);
+  \node[font=\small] at ({\x+\w/2},\y) {\labelname};
+}
+\foreach \i in {0,...,6}{
+  \node[risc label] at (\i,.55) {\i};
+}
+\foreach \i in {0,...,4}{
+  \node[risc label] at (\i,-.7) {\i};
+}
+\node[risc label,anchor=west] at (7,.55) {Byte offsets};
+\end{tikzpicture}

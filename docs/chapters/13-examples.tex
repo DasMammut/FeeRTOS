@@ -1,0 +1,41 @@
+\chapter{Programming Examples}
+\label{ch:examples}
+
+\section{Repository GPIO event demonstration}
+
+The original program creates an event group and two medium-priority tasks with 64-byte stacks. The PORTA task makes PORTA output, toggles it, sets event bit 0 and requests a 500 ms delay. The PORTC task makes PORTC output, waits for mask \hex{01} with the all-bits rule, toggles its port and clears bit 0 explicitly. This is level-flag coordination. Multiple sets while the bit is already high need not map to distinct consumer toggles. The entire original program compiled and linked for the tested device configuration. No GPIO trace or board run was available.
+
+\begin{lstlisting}[language=C,caption={Original producer and consumer, with comments omitted.}]
+void Task_LedA_Event(void* aUserData){
+    (void)aUserData;
+    PORTA.DIRSET = 0xFF;
+    while (1){
+        PORTA.OUTTGL = 0xFF;
+        FeeRTOS_EventgroupSetBit(gEventGroup, 0, true);
+        FeeRTOS_Delay(500);
+    }
+}
+
+void Task_LedC_Event(void* aUserData){
+    (void)aUserData;
+    PORTC.DIRSET = 0xFF;
+    while (1){
+        FeeRTOS_EventgroupWait(gEventGroup, 0x01, true);
+        PORTC.OUTTGL = 0xFF;
+        FeeRTOS_EventgroupSetBit(gEventGroup, 0, false);
+    }
+}
+\end{lstlisting}
+
+\code{main} calls init, creates the event group, creates both tasks and starts scheduling. It does not check the results of its creation calls. The event-group lost-wakeup window and callback timing limits still apply. The 64-byte stacks are example settings whose execution headroom has not been measured. Hardware integration should account for bonded pins and board wiring before driving a whole port.\cite{mega4809}
+
+\srcnote{\source{main.c}{9}{48}.}
+
+\section{Task-side coordination with a timer callback}
+
+The standalone documentation source \nolinkurl{data/examples.c} creates a four-token semaphore, a mutex and a one-byte mailbox. It seeds the mailbox and starts two tasks plus a periodic callback after successful setup. The timer callback gives a token and returns. The high-priority consumer blocks waiting for tokens, protects the update with the mutex, publishes the byte and yields. A low-priority reader uses heap-backed scratch storage, peeks under the mutex and delays between reads. The coordination uses actual APIs and is compiled for ATmega4809. The example has no target execution evidence.
+
+\lstinputlisting[language=C,firstline=15,lastline=46,
+caption={Documentation example showing callback signalling and task coordination.}]{data/examples.c}
+
+Call \code{example\_setup()} at boot and start scheduling only if it returns true. The optional scratch byte is owned for the lifetime of the reader task. For temporary allocations, check the return and free the live payload once when done. The example's 160-byte stacks are illustrative. \Cref{fig:schedule-timing,fig:inheritance} gives the selection and inheritance examples with explicit runnable states.

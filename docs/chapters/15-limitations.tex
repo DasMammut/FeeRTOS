@@ -1,0 +1,21 @@
+\chapter{Limitations and Future Development}
+\label{ch:limits}
+
+\section{Observed implementation defects}
+
+\begin{RiscTable}{P{.23\linewidth}YY}
+\textbf{Area} & \textbf{Observed behavior} & \textbf{Development direction}\\
+\midrule
+Context ABI and task lifetime & ISR calls C with the interrupted live \code{r1}. Self-deletion frees the running stack and TCB, and deleting a waiting task leaves external references. & Normalize the C ABI at entry, test full frame preservation, and retire task objects after switching to a live stack. Define waiter, owner and callback cleanup.\\
+Stack bounds & A small stack silently receives a partial initial frame. There is no runtime stack limit, canary or high-water check. & Reject undersized startup frames and add measured headroom checks for task and interrupt stack use.\\
+Timers & Unsigned absolute comparison can expire timers early across wrap. List mutation and callbacks can race. A callback can leave the service task waiting on itself. & Use wrap-aware time arithmetic over a specified interval domain. Serialize list commands and specify callback execution and deletion rules.\\
+Waiters and priority & Event wait has a lost-wakeup window. Event and mutex deletion leave waiters blocked. Mutex restoration tracks neither other held locks nor transitive wait chains. & Specify cancellation and ownership rules, add atomic wait registration and define a supported inheritance model.\\
+IPC storage & Ring indices are unset, destructor is malformed and buffer capacity disagrees with queue tokens. Queue calls ignore ring return values. & Establish valid ring state and matching capacity before testing contention. Make shutdown and status propagation explicit.\\
+Storage and build & Extant freed blocks can be counted twice, allocator prechecks occur before masking interrupts, and \code{TickCount} relies on common symbols. & Validate allocator state, protect counters consistently, and give sole ownership of the tick definition to one translation unit.\\
+\end{RiscTable}
+
+\section{Design trade-offs and evidence gaps}
+
+A creation-order scan is simple to inspect and uses no separate ready queues. Its linear cost, plus linear timer work on the tick, makes dispatch demand depend on the workload. Allocator list scans also mask interrupts for input-dependent periods. A fixed-priority policy allows starvation and mutexes permit lock-order deadlock. A portability effort would need a new ABI-specific context layout, interrupt and timer implementation, critical-section contract and platform verification. The existing tree establishes one target.
+
+Prioritize deterministic test setups for register preservation, startup, task lifecycle, timer wrap and IPC integrity. Then measure interrupt-to-entry, runnable-to-dispatch and callback delivery delays under representative task/timer counts, heap churn and ISR traffic. The manual derives operation counts and nominal rates. An established timing envelope or safety qualification would require additional analysis and evidence.

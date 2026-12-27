@@ -1,0 +1,9 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[risc block,text width=29mm] (create) at (-5.85,0) {Create task\\Seed frame};
+\node[risc block,text width=29mm] (choose) at (-1.95,0) {Select first task\\Set \code{SavedSP}};
+\node[risc block,text width=29mm] (restore) at (1.95,0) {Jump to restore\\Pop seeded state};
+\node[risc block,text width=29mm] (entry) at (5.85,0) {RETI to entry\\Argument in registers};
+\draw[risc line] (create) -- (choose);
+\draw[risc line] (choose) -- (restore);
+\draw[risc line] (restore) -- (entry);
+\end{tikzpicture}

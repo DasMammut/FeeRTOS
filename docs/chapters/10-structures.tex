@@ -1,0 +1,30 @@
+\chapter{Kernel Data Structures}
+\label{ch:data}
+
+\section{Records, ownership and invariants}
+
+Unless stated otherwise, these records live in the FeeRTOS heap. Sizes are \code{sizeof} in bytes from the ATmega4809 AVR-GCC probe with ordinary enum sizing. Heap strides and aligned payload consumption are additional. See \cref{ch:tasks,ch:heap} for TCB offsets and allocator layout.
+
+\begin{RiscTable}{P{.18\linewidth}P{.07\linewidth}Y}
+\textbf{Record} & \textbf{Bytes} & \textbf{Fields and intended invariant}\\
+\midrule
+Task & 17 & Entry, argument, list links, timer, stack, block flags and two priorities. Each live task is on the global list once. \code{nextWaiting} supports one intrusive wait list at a time.\\
+Stack & 6 & \code{Size}, \code{StackPointer}, \code{Base}. Owns a separate heap allocation. Saved pointer targets the next free byte below the persistent frame between dispatches.\\
+Semaphore & 6 & \code{WaitingListHead}, \code{WaitingListTail}, \code{Count}, \code{MaxCount}. An empty FIFO has both links null. Token count is bounded and normally zero while waiters exist.\\
+Mutex & 5 & \code{Owner}, \code{WaitingListHead}, \code{Count}. Positive depth denotes ownership. Waiter link is shared with the semaphore mechanism.\\
+Timer & 16 & \code{WakeTick}, \code{millis}, \code{Callback}, \code{CallbackArgs}, \code{nextTimer}, \code{Overflow}, \code{AutoReload}. Linked until explicitly removed or one-shot callback cleanup. Retains borrowed callback argument.\\
+Event group & 3 & \code{WaitingListHead}, \code{Bits}. Owns wait records. Bits remain set until explicitly cleared.\\
+Event wait record & 6 & \code{Next}, \code{TaskHandle}, \code{Bits}, \code{WaitForAll}. Owns neither the TCB nor the group.\\
+Queue & 6 & \code{buffer}, \code{ItemsAvailable}, \code{SpaceAvailable}. Owns child handles. The count-to-capacity invariant is broken by the reserved ring slot.\\
+Ring buffer & 9 & \code{ReadIndex}, \code{WriteIndex}, \code{MemSize}, \code{Buffer}, \code{ItemSize}. Indices should be in \([0,\mathrm{MemSize})\), an invariant creation fails to establish.\\
+Mailbox & 3 & \code{Message}, \code{MessageSize}. Owns fixed-size copied bytes in a separate allocation.\\
+Heap block & 5 or 3 & In-band metadata. \code{Next} links the next physical header. \code{IsFree} describes payload state. Heap 1 includes \code{Size}.\\
+\end{RiscTable}
+
+\section{Root pointers and concurrency}
+
+The core owns \code{TaskListHead}, \code{CurrentTask} and \code{CallbackTaskHandle}. The timer module owns \code{TimerListHead}. Each allocator keeps its own array, head and free-payload counter. \code{SavedSP} and \code{ForcedYield} connect the port and scheduler. The volatile \code{TickCount} relies on a header-level tentative definition and common-symbol linking.
+
+SREG-based guards generally protect task and intrusive wait-list changes and heap scans. Event-group and timer coverage varies. See \cref{ch:sync,ch:timers}. Keep all handles live while linked.
+
+\srcnote{\source{Private/IFeeRTOS.h}{21}{46}; the subsystem declarations in \texttt{Private/IFeeRTOS\_*.h}; AVR layout probe in \cref{ch:verification}.}

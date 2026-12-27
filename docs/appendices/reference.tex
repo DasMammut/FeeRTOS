@@ -1,0 +1,38 @@
+\chapter{Configuration and Device Reference}
+\label{app:config}
+
+\section{Compile-time configuration}
+
+\begin{RiscTable}{P{.40\linewidth}P{.15\linewidth}Y}
+\textbf{Item} & \textbf{Baseline} & \textbf{Interpretation}\\
+\midrule
+\code{F\_CPU} & Build-defined & Required by the internal configuration header. Demo assumes \(20\,\mathrm{MHz}/6\).\\
+\code{TICK\_RATE} & \(10^{-3}\) & Seconds per requested tick.\\
+\code{TICK\_FREQ} & \(1/T_r\) & Derived nominal rate, no independent hardware setting.\\
+\code{IDLE\_TASK\_STACK\_SIZE} & 128 & Requested bytes for the built-in idle stack.\\
+\code{CALLBACK\_TASK\_STACK\_SIZE} & 128 & Requested bytes for the timer callback stack.\\
+\code{HEAP1}, \code{HEAP2} & \code{HEAP1} & Choose exactly one active backend.\\
+\code{HEAP\_SIZE} & 5120 & Static heap bytes including headers.\\
+\nolinkurl{ALLOW_INTERNAL_FRAGMENTATION} & Defined & Permit fitting non-splittable blocks to be taken whole.\\
+\end{RiscTable}
+
+\section{AVR register use}
+
+\begin{RiscTable}{P{.30\linewidth}Y}
+\textbf{Register or field} & \textbf{Use in this port}\\
+\midrule
+\code{CPU.SREG} & Saved by critical sections and context switch. Bits from 7 to 0 are I, T, H, S, V, N, Z and C.\\
+\code{CPU.SPH}, \code{CPU.SPL} & Snapshot after save and reload for the selected task.\\
+\code{TCA0.SINGLE.CTRLA} & Clock divider selection and timer enable.\\
+\code{TCA0.SINGLE.PER} & Sets top, also copied to CNT to request forced overflow.\\
+\code{TCA0.SINGLE.CNT} & Hardware counter phase saved and restored on yield.\\
+\code{TCA0.SINGLE.INTCTRL} & Enables the OVF source.\\
+\code{TCA0.SINGLE.INTFLAGS} & OVF acknowledged with write-one-to-clear.\\
+\code{PORTA}/\code{PORTC} \code{DIRSET}, \code{OUTTGL} & Demonstration configures output direction and toggles output bits.\\
+\end{RiscTable}
+
+\section{Repository navigation}
+
+\nolinkurl{Public/} holds application headers. \nolinkurl{Private/} holds the kernel, with the AVR layer in \nolinkurl{Private/PortHW/atmega4809/}. The demonstration is in \nolinkurl{main.c}. Rebuild the manual with \code{make -C docs pdf}. See \nolinkurl{docs/README.md} for dependencies.
+
+\srcnote{\source{Public/FeeRTOS_GLOBALS.h}{1}{32}, \source{main.c}{1}{44}; device definitions in the Microchip data sheet.\cite{mega4809}}

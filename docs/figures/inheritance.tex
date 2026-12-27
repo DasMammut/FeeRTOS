@@ -1,0 +1,14 @@
+\begin{tikzpicture}[x=2.12cm,y=.73cm]
+\foreach \n/\phase in {0/{L holds lock},1/{H tries lock},2/{H blocked},3/{Next dispatch},4/{Later dispatch}}{
+   \node[risc label] at ({\n+.5},1.95) {\phase};
+}
+\foreach \x/\y/\task/\colorname in {
+  0/1/L/RiscPaper,1/1/H/{RiscCopper!18},2/1/M/{RiscCopper!8},3/1/M/{RiscCopper!8},4/1/{M \dots}/{RiscCopper!8},
+  0/0/L/RiscPaper,1/0/H/{RiscCopper!18},2/0/{L boosted}/{RiscCopper!18},3/0/{L unlocks}/{RiscCopper!18},4/0/H/{RiscCopper!18}}{
+  \filldraw[fill=\colorname,draw=RiscMuted] (\x,\y) rectangle ++(1,.67);
+  \node[font=\small] at ({\x+.5},{\y+.33}) {\task};
+}
+\node[risc label,anchor=east] at (-.14,1.33) {Without boost};
+\node[risc label,anchor=east] at (-.14,.33) {FeeRTOS case};
+\draw[risc line] (0,-.37) -- (5,-.37);
+\end{tikzpicture}

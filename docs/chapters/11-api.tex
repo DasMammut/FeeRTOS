@@ -1,0 +1,157 @@
+\chapter{Public API Reference}
+\label{ch:api}
+
+The ten public API headers declare 42 functions and two critical-section macros. All function names have definitions in the baseline when one allocator is active. The ring destructor and IPC composition have substantive implementation defects, and the timer update entry is a scheduler hook even though exported. \code{FeeRTOS\_GLOBALS.h} supplies build-time configuration (\cref{app:config}). Port helpers and private scheduler symbols are outside the application API.
+
+Except where a function is intended for boot or for the scheduler, use these interfaces in task context. Create calls with no current-task dependency may run before scheduler startup. Blocking requires a running task and enabled interrupt service. Creation results are owned handles, invalid after destruction. Object-pointer inputs must refer to the correct live type, and buffers must cover the configured byte count. The project supplies no supported ISR-safe API variants. Void calls supply no success or cancellation status unless stated through side effects. See \cref{ch:examples} for representative usage.
+
+
+\section{Kernel, tasks and time}
+\srcnote{\source{Public/FeeRTOS.h}{11}{108}.}
+\api{FeeRTOS_Init}{void FeeRTOS\_Init(void);}{%
+Call once during boot. Attempts to create the idle and callback tasks with configured sizes and priorities. Allocation failures are silent, and repeated calls append internal tasks again. This function returns after initialization.}
+
+\api{FeeRTOS_CreateTask}{TFeeRTOS\_TaskHandle FeeRTOS\_CreateTask(void (*aTaskFunction)(void* aUserData), void* aUserData, uint16\_t StackSize, TTaskPriority Priority);}{%
+Pass a non-null entry, borrowed argument, stack size in bytes and effective/base priority. Returns an opaque handle or null for a null entry or allocation failure. Creates a ready task and appends it without immediate dispatch. The caller budgets space for the full initial frame and execution. Keep the entry from returning. Use before start or in task context.}
+
+\api{FeeRTOS_DeleteTask}{void FeeRTOS\_DeleteTask(TFeeRTOS\_TaskHandle aTaskHandle);}{%
+Null is ignored. For a live task, deletes its delay timer, frees its stack, unlinks it and frees the TCB. Use only for a different task whose wait-list, resource and external references have already been resolved. Self-deletion and deleting a waiting task are unsafe in this revision. The handle expires on deletion.}
+
+\api{FeeRTOS_StartScheduler}{void FeeRTOS\_StartScheduler(void);}{%
+Boot-time operation, once after initialization and creation. Returns if the list is empty. Otherwise configures TCA0, sets running state and transfers control to a selected task using the synthetic frame. Timer setup failure is ignored.}
+
+\api{FeeRTOS_Yield}{void FeeRTOS\_Yield(void);}{%
+No-op before scheduler start. In task context with interrupts enabled, requests TCA0 overflow and can switch tasks. Forced service skips advancing time. Returns when execution reaches the caller again, which can occur immediately if the scheduler selects it.}
+
+\api{FeeRTOS_Delay}{void FeeRTOS\_Delay(uint16\_t aDelayMs);}{%
+Pass a 16-bit delay in milliseconds from a running task. Creates a one-shot timer and sets the delay flag before yielding. Zero duration or allocation failure returns without blocking or status. Completion depends on callback dispatch. Avoid in the timer callback task.}
+
+\api{FeeRTOS_SuspendTask}{void FeeRTOS\_SuspendTask(TFeeRTOS\_TaskHandle aTaskHandle);}{%
+Null is ignored. Sets a live task's suspend bit. If called for the current task, requests yield and returns when the task runs again. Delay and wait flags remain independent.}
+
+\api{FeeRTOS_ResumeTask}{void FeeRTOS\_ResumeTask(TFeeRTOS\_TaskHandle aTaskHandle);}{%
+Null is ignored. Clears a live task's suspend bit and returns without dispatch. Other flags may keep the task ineligible. A resume is also how the timer service wakes the callback task.}
+
+\api{FeeRTOS_ENTER_CRITICAL}{FeeRTOS\_ENTER\_CRITICAL()}{%
+Macro for a C block with AVR-LibC device and interrupt definitions in scope. Declares the local C variable \code{sreg\_save}, saves SREG and executes \code{cli()}. Pair with the exit macro on all control-flow paths. Use distinct lexical scopes for nesting and avoid blockers while masked.}
+
+\api{FeeRTOS_EXIT_CRITICAL}{FeeRTOS\_EXIT\_CRITICAL()}{%
+Macro restoring SREG from the matching local save, including its prior interrupt-enable value. It returns control to the following C statement and does not guarantee interrupts are enabled.}
+
+\section{Semaphores}
+\srcnote{\source{Public/FeeRTOS_Semaphore.h}{6}{33}.}
+\api{FeeRTOS_CreateSemaphore}{TFeeRTOS\_SemaphoreHandle FeeRTOS\_CreateSemaphore(uint8\_t aInitialCount, uint8\_t aMaxCount);}{%
+Pass an initial count at most the nonzero maximum. Both are byte counts. Returns a new handle or null for invalid counts or allocation failure. No waiting occurs.}
+
+\api{FeeRTOS_DeleteSemaphore}{void FeeRTOS\_DeleteSemaphore(TFeeRTOS\_SemaphoreHandle aSemaphore);}{%
+Null is ignored. Clears the semaphore block bit in each FIFO waiter and frees the object. Resumed takes receive no cancellation status. Ensure active users will not access the deleted object.}
+
+\api{FeeRTOS_SemaphoreTake}{void FeeRTOS\_SemaphoreTake(TFeeRTOS\_SemaphoreHandle aSemaphore);}{%
+Takes a token from a live semaphore. Null is ignored. At zero, queues the current task, blocks and yields, with no timeout. A blocked call needs a running task and interrupt delivery. Its normal completion after a give consumes the handed-off token.}
+
+\api{FeeRTOS_SemaphoreGive}{void FeeRTOS\_SemaphoreGive(TFeeRTOS\_SemaphoreHandle aSemaphore);}{%
+Null is ignored. Wakes the oldest waiter and passes the token directly, or increments the count up to its maximum. Any live task may give. Does not block or force preemption.}
+
+\section{Mutexes}
+\srcnote{\source{Public/FeeRTOS_Mutex.h}{4}{36}.}
+\api{FeeRTOS_CreateMutex}{TFeeRTOS\_MutexHandle FeeRTOS\_CreateMutex(void);}{%
+Returns an unowned mutex at depth zero or null on allocation failure. Does not block.}
+
+\api{FeeRTOS_DeleteMutex}{void FeeRTOS\_DeleteMutex(TFeeRTOS\_MutexHandle aMutex);}{%
+Null is ignored. Frees the object. Only delete an unowned mutex with no waiters or remaining users. Existing waiters are left blocked by this implementation.}
+
+\api{FeeRTOS_MutexLock}{void FeeRTOS\_MutexLock(TFeeRTOS\_MutexHandle aMutex);}{%
+Pass a live mutex from a running task. Null is ignored. Acquire at depth one, recursively increase depth for the owner, or queue and yield until ownership is handed off. Depth is eight bits. Direct inheritance may raise the current owner. No timeout or success result.}
+
+\api{FeeRTOS_MutexUnlock}{void FeeRTOS\_MutexUnlock(TFeeRTOS\_MutexHandle aMutex);}{%
+Null and non-owner calls are ignored in task context. Releases one recursive level. The final unlock clears ownership or hands off to the oldest waiter. May restore or raise effective priority during handoff. Does not dispatch.}
+
+\section{Software timers}
+\srcnote{\source{Public/FeeRTOS_Timer.h}{8}{40}.}
+\api{FeeRTOS_CreateTimer}{TFeeRTOS\_TimerHandle FeeRTOS\_CreateTimer(uint32\_t aMillis, void (*callback)(void* args), void* args, bool aAutoReload);}{%
+Pass a nonzero duration in milliseconds, nullable callback, borrowed argument and periodic flag. Returns a linked, active timer or null on zero duration or allocation failure. Use at boot or with list access and tick reads serialized. A non-null one-shot callback leads to automatic deletion. See \cref{ch:timers} for wrap and lifetime constraints.}
+
+\api{FeeRTOS_DeleteTimer}{void FeeRTOS\_DeleteTimer(TFeeRTOS\_TimerHandle timer);}{%
+Cancels and frees a timer found in the list. A null or unmatched pointer is ignored. Coordinate with callback traversal and all users. Handles to one-shot timers can expire through automatic cleanup.}
+
+\api{FeeRTOS_UpdateTimers}{void FeeRTOS\_UpdateTimers();}{%
+Public declaration uses an empty parameter list. The implementation takes no arguments and returns no value. Scans against current tick, sets expirations, advances periodic deadlines and resumes the callback task. This is the scheduler's tick hook. Application invocation can interfere with timer service. It does not itself increment ticks or run callbacks.}
+
+\section{Heap and raw stacks}
+\srcnote{\source{Public/FeeRTOS_Heap.h}{6}{28}.}
+\api{FeeRTOS_InitHeap}{void FeeRTOS\_InitHeap(void);}{%
+Reinitializes the selected heap as one free span. Normally lazy on the first allocation. Optional explicit boot-time call is valid only before live allocations exist. Returns no status.}
+
+\api{FeeRTOS_Malloc}{void* FeeRTOS\_Malloc(size\_t size);}{%
+Pass requested bytes. Returns a pointer to uninitialized heap payload or null for zero, insufficient free bytes or no qualifying span. Rounds to even size, holds the interrupt guard during the search and never waits on another task. Caller owns the allocation.}
+
+\api{FeeRTOS_Free}{void FeeRTOS\_Free(void* ptr);}{%
+Pass a live payload pointer from FeeRTOS once. Null or a pointer absent from the current payload list is ignored. Marks free and coalesces adjacent free blocks. Use of a pointer after free or repeated free violates the allocation contract.}
+
+\srcnote{\source{Public/FeeRTOS_Stack.h}{8}{53}.}
+\api{FeeRTOS_CreateStack}{TFeeRTOS\_StackHandle FeeRTOS\_CreateStack(uint16\_t aSize);}{%
+Pass the requested byte count. Returns a separately owned descriptor with SP at the last byte of the buffer, or null on allocation failure, including a zero-size buffer. Does not create a CPU context.}
+
+\api{FeeRTOS_DestroyStack}{void FeeRTOS\_DestroyStack(TFeeRTOS\_StackHandle aStack);}{%
+Null is ignored. Frees buffer and descriptor. Use only for an inactive stack that no registered task or caller still references. Does not clear the pointer held by the caller.}
+
+\api{FeeRTOS_StackPush}{void FeeRTOS\_StackPush(TFeeRTOS\_StackHandle aStack, void* aData, uint16\_t aDataSize);}{%
+Copies \code{aDataSize} bytes from \code{aData}, decrements the descriptor SP and uses descending stack storage. Returns silently for null stack/base or insufficient space. Supplies no transfer status. Provide a valid buffer and a count representable as a nonnegative \code{int16\_t}.}
+
+\api{FeeRTOS_StackPop}{void FeeRTOS\_StackPop(TFeeRTOS\_StackHandle aStack, void* aData, uint16\_t aDataSize);}{%
+Copies \code{aDataSize} bytes to the supplied writable buffer and advances the descriptor SP. Returns silently for null stack/base or insufficient stored data. Use valid buffers and signed-range counts. Push and pop neither lock nor modify hardware SP.}
+
+\section{Event groups}
+\srcnote{\source{Public/FeeRTOS_Eventgroup.h}{7}{44}.}
+\api{FeeRTOS_CreateEventgroup}{TFeeRTOS\_EventgroupHandle FeeRTOS\_CreateEventgroup(void);}{%
+Returns an empty group with all bits clear, or null on allocation failure.}
+
+\api{FeeRTOS_DeleteEventgroup}{void FeeRTOS\_DeleteEventgroup(TFeeRTOS\_EventgroupHandle eventgroup);}{%
+Null is ignored. Frees wait records and the group. Existing waiters remain suspended. Delete only when there are no waiters or references in flight.}
+
+\api{FeeRTOS_EventgroupWait}{void FeeRTOS\_EventgroupWait(TFeeRTOS\_EventgroupHandle eventgroup, uint8\_t aBits, bool aWaitForAll);}{%
+Tests the mask \code{aBits} from a running task. \code{aWaitForAll} selects all bits or any bit. Null and a satisfied test return immediately. A false test queues a wait record and suspends the task, unless the record allocation fails. No status, timeout or automatic bit clear. The wait has the race described in \cref{ch:sync}.}
+
+\api{FeeRTOS_EventgroupSetBit}{void FeeRTOS\_EventgroupSetBit(TFeeRTOS\_EventgroupHandle eventgroup, uint8\_t aBitIndex, bool aSet);}{%
+Sets a bit if \code{aSet} is true, otherwise clears it, then wakes matching waiters. Null and indices above seven are ignored. Does not dispatch directly. Concurrent changes and traversal require lifetime coordination and have no built-in full-list exclusion.}
+
+\section{Queues and ring buffers}
+\srcnote{\source{Public/FeeRTOS_Queue.h}{6}{43}.}
+\api{FeeRTOS_CreateQueue}{TFeeRTOS\_QueueHandle FeeRTOS\_CreateQueue(uint16\_t aQueueLength, uint8\_t aItemSize);}{%
+Pass item count and bytes per item. Zero inputs or child allocation failures return null. The 16-bit length narrows to byte semaphore counts. Capacity mismatches and initial-index defects prevent treating this as a verified FIFO.}
+
+\api{FeeRTOS_DeleteQueue}{void FeeRTOS\_DeleteQueue(TFeeRTOS\_QueueHandle aQueue);}{%
+Null is ignored. Deletes both semaphores, destroys the ring and frees the queue. Require quiescent users and no blocked callers. Ring destruction leaks its backing storage in this revision.}
+
+\api{FeeRTOS_QueueSend}{void FeeRTOS\_QueueSend(TFeeRTOS\_QueueHandle aQueue, const void* aItem);}{%
+Pass a live queue and readable item buffer of the configured size. Null arguments return. Takes space (may block), attempts a buffered write and gives an item token. Does not inspect the write result.}
+
+\api{FeeRTOS_QueueReceive}{void FeeRTOS\_QueueReceive(TFeeRTOS\_QueueHandle aQueue, void* aItem);}{%
+Pass a live queue and writable item buffer of the configured size. Null arguments return. Takes an item (may block), attempts a buffered read and gives a space token. A failed read can leave the destination unchanged.}
+
+\srcnote{\source{Public/FeeRTOS_Ringbuffer.h}{7}{47}.}
+\api{FeeRTOS_CreateRingbuffer}{TFeeRTOS\_RingbufferHandle FeeRTOS\_CreateRingbuffer(uint16\_t aBufferSize, uint8\_t aItemSize);}{%
+Pass nonzero slot count and item size. Returns descriptor on allocation success or null on invalid input or allocation failure. Computes buffer bytes by multiplication. Leaves both indices uninitialized and reserves one slot in the access logic.}
+
+\api{FeeRTOS_DestroyRingbuffer}{void FeeRTOS\_DestroyRingbuffer(TFeeRTOS\_RingbufferHandle aRingbuffer);}{%
+The source intends to destroy a ring. For a valid handle only the descriptor is freed. The null path dereferences the null handle. Never pass null. Treat backing-storage reclamation as defective.}
+
+\api{FeeRTOS_RingbufferWrite}{bool FeeRTOS\_RingbufferWrite(TFeeRTOS\_RingbufferHandle aRingbuffer, const void* aData);}{%
+Pass valid ring and readable item buffer. Returns false if advancing write index would meet read index, otherwise copies one item, advances write index and returns true. Requires valid indices and external serialization.}
+
+\api{FeeRTOS_RingbufferRead}{bool FeeRTOS\_RingbufferRead(TFeeRTOS\_RingbufferHandle aRingbuffer, void *aData);}{%
+Pass valid ring and writable item buffer. Returns false when indices are equal, otherwise copies one item, advances read index and returns true. Does not block or validate pointers.}
+
+\section{Mailboxes}
+\srcnote{\source{Public/FeeRTOS_Mailbox.h}{6}{42}.}
+\api{FeeRTOS_CreateMailbox}{TFeeRTOS\_MailboxHandle FeeRTOS\_CreateMailbox(uint8\_t aMessageSize);}{%
+Pass a nonzero message size in bytes. Returns a handle owning a fixed-size buffer or null on zero or allocation failure. Initial payload is unspecified.}
+
+\api{FeeRTOS_DeleteMailbox}{void FeeRTOS\_DeleteMailbox(TFeeRTOS\_MailboxHandle aMailbox);}{%
+Null is ignored. Frees payload and descriptor. Delete only when there are no other users.}
+
+\api{FeeRTOS_MailboxPost}{void FeeRTOS\_MailboxPost(TFeeRTOS\_MailboxHandle aMailbox, const void* aMessage);}{%
+Pass a live mailbox and readable message of the configured size. Null arguments are ignored. Overwrites the slot under interrupt masking. Does not wait, queue or notify.}
+
+\api{FeeRTOS_MailboxPeek}{void FeeRTOS\_MailboxPeek(TFeeRTOS\_MailboxHandle aMailbox, void* aMessage);}{%
+Pass a live mailbox and writable destination of the configured size. Null arguments are ignored. Copies the current bytes under interrupt masking. Observe a prior post before reading a meaningful value.}
